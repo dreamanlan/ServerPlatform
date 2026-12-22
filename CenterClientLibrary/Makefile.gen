@@ -5,4 +5,4 @@ libCenterClientLibrary_la_SOURCES = ../Common/base64.cpp ../Common/Chain.cpp ../
 libCenterClientLibrary_la_LIBADD = 
 libCenterClientLibrary_la_DEFINES = 
 libCenterClientLibrary_la_CXXFLAGS = $(libCenterClientLibrary_la_DEFINES) $(libCenterClientLibrary_la_INCLUDES)
-libCenterClientLibrary_la_CFLAGS = $(libCenterClientLibrary_la_DEFINES) $(libCenterClientLibrary_la_INCLUDES)
+libCenterClientLibrary_la_CFLAGS = $(filter-out -std=c++17,$(libCenterClientLibrary_la_DEFINES)) $(libCenterClientLibrary_la_INCLUDES)

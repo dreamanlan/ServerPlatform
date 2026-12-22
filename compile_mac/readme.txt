@@ -9,8 +9,8 @@ make install
 在admintool_makefile.sed里修改，假定libevent安装目录为/home/myself:
 AdminTool_LDADD = $(ALLLIBS) /home/myself/lib/libevent_core.a /home/myself/lib/libevent_pthreads.a /usr/lib64/libcurses.a -lrt
 最后的-lrt必须加上，否则会链接不上clock_gettime
-由于网络模块用到了stdint.h头文件，这个是c++0x的，需要修改编译选项加上-std=c++0x
-AdminTool_DEFINES = -D_DEBUG -D_CONSOLE -D__LINUX__ -w -std=c++0x
+SimpleScript 使用 C++17 的 std::pmr，需要支持该功能的 C++ 标准库，并使用 -std=c++17 编译。
+AdminTool_DEFINES = -D_DEBUG -D_CONSOLE -D__LINUX__ -w -std=c++17
 
 3、AdminTool依赖curses，最好使用静态库连接ncurses
 在admintool_makefile.sed里修改，见2中写法

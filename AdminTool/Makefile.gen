@@ -5,7 +5,7 @@ AdminTool_SOURCES = ../Common/Chain.inl ../Common/ChainNodePool.inl ../Common/Lo
 AdminTool_LDADD = 
 AdminTool_DEFINES = 
 AdminTool_CXXFLAGS = $(AdminTool_DEFINES) $(AdminTool_INCLUDES)
-AdminTool_CFLAGS = $(AdminTool_DEFINES) $(AdminTool_INCLUDES)
+AdminTool_CFLAGS = $(filter-out -std=c++17,$(AdminTool_DEFINES)) $(AdminTool_INCLUDES)
 include $(top_srcdir)/Makefile.common.in
 bin_PROGRAMS=AdminTool
 AdminTool_INCLUDES = -I 
@@ -13,7 +13,7 @@ AdminTool_SOURCES = ../Common/Chain.inl ../Common/ChainNodePool.inl ../Common/Lo
 AdminTool_LDADD = 
 AdminTool_DEFINES = 
 AdminTool_CXXFLAGS = $(AdminTool_DEFINES) $(AdminTool_INCLUDES)
-AdminTool_CFLAGS = $(AdminTool_DEFINES) $(AdminTool_INCLUDES)
+AdminTool_CFLAGS = $(filter-out -std=c++17,$(AdminTool_DEFINES)) $(AdminTool_INCLUDES)
 include $(top_srcdir)/Makefile.common.in
 bin_PROGRAMS=AdminTool
 AdminTool_INCLUDES = -I 
@@ -21,7 +21,7 @@ AdminTool_SOURCES = ../Common/Chain.inl ../Common/ChainNodePool.inl ../Common/Lo
 AdminTool_LDADD = 
 AdminTool_DEFINES = 
 AdminTool_CXXFLAGS = $(AdminTool_DEFINES) $(AdminTool_INCLUDES)
-AdminTool_CFLAGS = $(AdminTool_DEFINES) $(AdminTool_INCLUDES)
+AdminTool_CFLAGS = $(filter-out -std=c++17,$(AdminTool_DEFINES)) $(AdminTool_INCLUDES)
 include $(top_srcdir)/Makefile.common.in
 bin_PROGRAMS=AdminTool
 AdminTool_INCLUDES = -I 
@@ -29,7 +29,7 @@ AdminTool_SOURCES = ../Common/Chain.inl ../Common/ChainNodePool.inl ../Common/Lo
 AdminTool_LDADD = 
 AdminTool_DEFINES = 
 AdminTool_CXXFLAGS = $(AdminTool_DEFINES) $(AdminTool_INCLUDES)
-AdminTool_CFLAGS = $(AdminTool_DEFINES) $(AdminTool_INCLUDES)
+AdminTool_CFLAGS = $(filter-out -std=c++17,$(AdminTool_DEFINES)) $(AdminTool_INCLUDES)
 include $(top_srcdir)/Makefile.common.in
 bin_PROGRAMS=AdminTool
 AdminTool_INCLUDES = -I 
@@ -37,7 +37,7 @@ AdminTool_SOURCES = ../Common/Chain.inl ../Common/ChainNodePool.inl ../Common/Lo
 AdminTool_LDADD = 
 AdminTool_DEFINES = 
 AdminTool_CXXFLAGS = $(AdminTool_DEFINES) $(AdminTool_INCLUDES)
-AdminTool_CFLAGS = $(AdminTool_DEFINES) $(AdminTool_INCLUDES)
+AdminTool_CFLAGS = $(filter-out -std=c++17,$(AdminTool_DEFINES)) $(AdminTool_INCLUDES)
 include $(top_srcdir)/Makefile.common.in
 bin_PROGRAMS=AdminTool
 AdminTool_INCLUDES = -I 
@@ -45,4 +45,4 @@ AdminTool_SOURCES = ../Common/Chain.inl ../Common/ChainNodePool.inl ../Common/Lo
 AdminTool_LDADD = 
 AdminTool_DEFINES = 
 AdminTool_CXXFLAGS = $(AdminTool_DEFINES) $(AdminTool_INCLUDES)
-AdminTool_CFLAGS = $(AdminTool_DEFINES) $(AdminTool_INCLUDES)
+AdminTool_CFLAGS = $(filter-out -std=c++17,$(AdminTool_DEFINES)) $(AdminTool_INCLUDES)

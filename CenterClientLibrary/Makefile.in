@@ -489,9 +489,9 @@ libCenterClientLibrary_la_SOURCES = ../Common/base64.cpp \
 	DllExport.def
 include_Headers = CenterClient.h
 libCenterClientLibrary_la_LIBADD = $(ALLLIBS) /usr/local/lib/libevent_core.a /usr/local/lib/libevent_pthreads.a
-libCenterClientLibrary_la_DEFINES = -D_DEBUG -D__LINUX__ -w -std=c++0x
+libCenterClientLibrary_la_DEFINES = -D_DEBUG -D__LINUX__ -w -std=c++17
 libCenterClientLibrary_la_CXXFLAGS = $(libCenterClientLibrary_la_DEFINES) $(libCenterClientLibrary_la_INCLUDES)
-libCenterClientLibrary_la_CFLAGS = $(libCenterClientLibrary_la_DEFINES) $(libCenterClientLibrary_la_INCLUDES)
+libCenterClientLibrary_la_CFLAGS = $(filter-out -std=c++17,$(libCenterClientLibrary_la_DEFINES)) $(libCenterClientLibrary_la_INCLUDES)
 all: config.h
 	$(MAKE) $(AM_MAKEFLAGS) all-am
 

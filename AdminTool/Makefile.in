@@ -367,9 +367,9 @@ AdminTool_SOURCES = ../Common/Chain.inl ../Common/ChainNodePool.inl \
 	Common/GmScript/ScriptThread.cpp Compress/minilzo.c \
 	AdminTool.cpp stdafx.cpp
 AdminTool_LDADD = $(ALLLIBS) /usr/local/lib/libevent_core.a /usr/local/lib/libevent_pthreads.a
-AdminTool_DEFINES = -D_DEBUG -D_CONSOLE -D__LINUX__ -w
+AdminTool_DEFINES = -D_DEBUG -D_CONSOLE -D__LINUX__ -w -std=c++17
 AdminTool_CXXFLAGS = $(AdminTool_DEFINES) $(AdminTool_INCLUDES)
-AdminTool_CFLAGS = $(AdminTool_DEFINES) $(AdminTool_INCLUDES)
+AdminTool_CFLAGS = $(filter-out -std=c++17,$(AdminTool_DEFINES)) $(AdminTool_INCLUDES)
 all: config.h
 	$(MAKE) $(AM_MAKEFLAGS) all-am
 

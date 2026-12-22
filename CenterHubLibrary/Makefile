@@ -486,9 +486,9 @@ libCenterHubLibrary_la_SOURCES = ../Common/base64.cpp \
 	../Common/SimpleScript/slk.exe DllExport.def
 include_Headers = CenterHub.h
 libCenterHubLibrary_la_LIBADD = $(ALLLIBS) /usr/local/lib/libevent_core.a /usr/local/lib/libevent_pthreads.a
-libCenterHubLibrary_la_DEFINES = -D_DEBUG -D__LINUX__ -w -std=c++0x
+libCenterHubLibrary_la_DEFINES = -D_DEBUG -D__LINUX__ -w -std=c++17
 libCenterHubLibrary_la_CXXFLAGS = $(libCenterHubLibrary_la_DEFINES) $(libCenterHubLibrary_la_INCLUDES)
-libCenterHubLibrary_la_CFLAGS = $(libCenterHubLibrary_la_DEFINES) $(libCenterHubLibrary_la_INCLUDES)
+libCenterHubLibrary_la_CFLAGS = $(filter-out -std=c++17,$(libCenterHubLibrary_la_DEFINES)) $(libCenterHubLibrary_la_INCLUDES)
 all: config.h
 	$(MAKE) $(AM_MAKEFLAGS) all-am
 

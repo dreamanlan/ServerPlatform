@@ -10,8 +10,13 @@ calc.h
 #include "Type.h"
 #include "Queue.h"
 #include "Hashtable.h"
+#include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <exception>
+#include <memory_resource>
 #include <new>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -1390,135 +1395,78 @@ namespace FunctionScript
 
     class InterpreterValuePool final
     {
+    public:
+        std::pmr::memory_resource* GetMemoryResource() noexcept { return &m_MemoryResource; }
+    private:
         friend class AutoInterpreterValuePoolValueOperation;
         friend class AutoInterpreterValuePoolValuesOperation;
         friend class Interpreter;
     private:
-        InterpreterValuePool(int numValue, int numValues) :m_ValueMemory(NULL), m_ValuePool(NULL), m_ValueNum(0), m_ValuesPool(NULL), m_ValuesNum(0), m_UsedValueNum(0), m_UsedValuesNum(0)
+        InterpreterValuePool(std::size_t numValue, std::size_t numValues) :m_ValueNum(numValue), m_ValuesNum(numValues) {}
+        InterpreterValuePool(const InterpreterValuePool&) = delete;
+        InterpreterValuePool& operator=(const InterpreterValuePool&) = delete;
+
+        void RequireIdle() const
         {
-            m_ValueMemory = new Value[numValue];
-            m_ValuePool = new Value * [numValue];
-            if (m_ValueMemory && m_ValuePool) {
-                m_ValueNum = numValue;
-                for (int i = 0; i < numValue; ++i) {
-                    m_ValuePool[i] = &m_ValueMemory[i];
-                }
-            }
-            m_ValuesPool = new Value * [numValues];
-            if (m_ValuesPool) {
-                m_ValuesNum = numValues;
-                for (int i = 0; i < numValues; ++i) {
-                    m_ValuesPool[i] = new Value[MAX_FUNCTION_PARAM_NUM];
-                }
-            }
+            if (m_UsedValueNum != 0 || m_UsedValuesNum != 0)
+                throw std::logic_error("Cannot reset the interpreter with active value leases");
         }
-        ~InterpreterValuePool()
+        Value& AllocValue()
         {
-            if (m_ValueMemory) {
-                delete[] m_ValueMemory;
-                m_ValueMemory = NULL;
-            }
-            if (m_ValuePool) {
-                delete[] m_ValuePool;
-                m_ValuePool = NULL;
-            }
-            if (m_ValuesPool) {
-                for (int i = 0; i < m_ValuesNum; ++i) {
-                    delete[] m_ValuesPool[i];
-                }
-                delete[] m_ValuesPool;
-                m_ValuesPool = NULL;
-            }
-            m_UsedValueNum = 0;
-            m_ValueNum = 0;
-            m_UsedValuesNum = 0;
-            m_ValuesNum = 0;
+            if (m_UsedValueNum == m_ValueNum)
+                throw std::length_error("Interpreter temporary value pool exhausted");
+            if (m_UsedValueNum == m_ValuePool.size())
+                m_ValuePool.emplace_back();
+            return m_ValuePool[m_UsedValueNum++];
         }
-    private:
-        void Reset()
+        void RecycleValue(Value& value) noexcept
         {
-            m_UsedValueNum = 0;
-            m_UsedValuesNum = 0;
+            if (m_UsedValueNum == 0 || &m_ValuePool[m_UsedValueNum - 1] != &value)
+                std::terminate();
+            value.SetInvalid();
+            --m_UsedValueNum;
         }
-        Value* AllocValue()
+        std::pmr::vector<Value>& AllocValues(std::size_t count)
         {
-            Value* p = NULL;
-            if (m_UsedValuesNum < m_ValueNum) {
-                p = m_ValuePool[m_UsedValueNum++];
-            }
-            return p;
+            if (m_UsedValuesNum == m_ValuesNum)
+                throw std::length_error("Interpreter temporary parameter pool exhausted");
+            if (m_UsedValuesNum == m_ValuesPool.size())
+                m_ValuesPool.emplace_back();
+            auto& values = m_ValuesPool[m_UsedValuesNum];
+            values.resize(count > 0 ? count : 1);
+            ++m_UsedValuesNum;
+            return values;
         }
-        void RecycleValue(Value* p)
+        void RecycleValues(std::pmr::vector<Value>& values) noexcept
         {
-            if (m_UsedValueNum) {
-                /*INT newNum=m_UsedValueNum-1;
-                for(INT i=newNum;i>=0;--i)
-                {
-                if(m_ValuePool[i]==p)
-                {
-                m_ValuePool[i]=m_ValuePool[newNum];
-                m_ValuePool[newNum]=p;
-                m_UsedValueNum=newNum;
-                break;
-                }
-                }*/
-                if (m_ValuePool[--m_UsedValueNum] != p) {
-                    throw;
-                }
-            }
-        }
-        Value* AllocValues()
-        {
-            Value* p = NULL;
-            if (m_UsedValuesNum < m_ValuesNum) {
-                p = m_ValuesPool[m_UsedValuesNum++];
-            }
-            return p;
-        }
-        void RecycleValues(Value* p)
-        {
-            if (m_UsedValuesNum) {
-                /*INT newNum=m_UsedValuesNum-1;
-                for(INT i=newNum;i>=0;--i)
-                {
-                if(m_ValuesPool[i]==p)
-                {
-                m_ValuesPool[i]=m_ValuesPool[newNum];
-                m_ValuesPool[newNum]=p;
-                m_UsedValuesNum=newNum;
-                break;
-                }
-                }*/
-                if (m_ValuesPool[--m_UsedValuesNum] != p) {
-                    throw;
-                }
-            }
+            if (m_UsedValuesNum == 0 || &m_ValuesPool[m_UsedValuesNum - 1] != &values)
+                std::terminate();
+            values.clear();
+            --m_UsedValuesNum;
         }
     private:
-        Value* m_ValueMemory;
-        Value** m_ValuePool;
-        int m_ValueNum;
-        int m_UsedValueNum;
-        Value** m_ValuesPool;
-        int m_ValuesNum;
-        int m_UsedValuesNum;
+        std::pmr::unsynchronized_pool_resource m_MemoryResource;
+        std::pmr::deque<Value> m_ValuePool{&m_MemoryResource};
+        std::pmr::deque<std::pmr::vector<Value>> m_ValuesPool{&m_MemoryResource};
+        const std::size_t m_ValueNum;
+        const std::size_t m_ValuesNum;
+        std::size_t m_UsedValueNum = 0;
+        std::size_t m_UsedValuesNum = 0;
     };
 
     class AutoInterpreterValuePoolValueOperation final
     {
     public:
-        explicit AutoInterpreterValuePoolValueOperation(InterpreterValuePool& pool) :m_Pool(pool), m_Value(*pool.AllocValue())
+        explicit AutoInterpreterValuePoolValueOperation(InterpreterValuePool& pool) :m_Pool(pool), m_Value(pool.AllocValue()) {}
+        ~AutoInterpreterValuePoolValueOperation() noexcept
         {
-        }
-        ~AutoInterpreterValuePoolValueOperation()
-        {
-            m_Pool.RecycleValue(&m_Value);
+            m_Pool.RecycleValue(m_Value);
         }
     public:
         Value& Get() const { return m_Value; }
     private:
-        AutoInterpreterValuePoolValueOperation(const AutoInterpreterValuePoolValueOperation&);
-        AutoInterpreterValuePoolValueOperation& operator=(const AutoInterpreterValuePoolValueOperation&);
+        AutoInterpreterValuePoolValueOperation(const AutoInterpreterValuePoolValueOperation&) = delete;
+        AutoInterpreterValuePoolValueOperation& operator=(const AutoInterpreterValuePoolValueOperation&) = delete;
     private:
         InterpreterValuePool& m_Pool;
         Value& m_Value;
@@ -1527,21 +1475,20 @@ namespace FunctionScript
     class AutoInterpreterValuePoolValuesOperation final
     {
     public:
-        explicit AutoInterpreterValuePoolValuesOperation(InterpreterValuePool& pool) :m_Pool(pool), m_Value(pool.AllocValues())
+        explicit AutoInterpreterValuePoolValuesOperation(InterpreterValuePool& pool, std::size_t count = MAX_FUNCTION_PARAM_NUM)
+            :m_Pool(pool), m_Values(pool.AllocValues(count)) {}
+        ~AutoInterpreterValuePoolValuesOperation() noexcept
         {
-        }
-        ~AutoInterpreterValuePoolValuesOperation()
-        {
-            m_Pool.RecycleValues(m_Value);
+            m_Pool.RecycleValues(m_Values);
         }
     public:
-        Value* Get() const { return m_Value; }
+        Value* Get() const { return m_Values.data(); }
     private:
-        AutoInterpreterValuePoolValuesOperation(const AutoInterpreterValuePoolValuesOperation&);
-        AutoInterpreterValuePoolValuesOperation& operator=(const AutoInterpreterValuePoolValuesOperation&);
+        AutoInterpreterValuePoolValuesOperation(const AutoInterpreterValuePoolValuesOperation&) = delete;
+        AutoInterpreterValuePoolValuesOperation& operator=(const AutoInterpreterValuePoolValuesOperation&) = delete;
     private:
         InterpreterValuePool& m_Pool;
-        Value* m_Value;
+        std::pmr::vector<Value>& m_Values;
     };
 
     class Interpreter;

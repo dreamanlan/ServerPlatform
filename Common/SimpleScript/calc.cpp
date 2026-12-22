@@ -9,6 +9,7 @@ calc.cpp
 #include <exception>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #if defined(__LINUX__)
 #include <ctype.h>
@@ -1743,7 +1744,7 @@ namespace FunctionScript
                     if (0 != p) {
                         Object* pObject = m_Interpreter->AddNewObjectComponent();
                         if (0 != pObject) {
-                            AutoInterpreterValuePoolValuesOperation op(m_Interpreter->GetInnerValuePool());
+                            AutoInterpreterValuePoolValuesOperation op(m_Interpreter->GetInnerValuePool(), num);
                             Value* params = op.Get();
                             params[0] = Value(pObject);
                             for (int ix = 1; ix < num; ++ix) {
@@ -3503,6 +3504,157 @@ namespace FunctionScript
             }
         };
 
+        static const FunctionData* GetTupleGroup(const ISyntaxComponent* pSyntax)
+        {
+            if (NULL == pSyntax || pSyntax->GetSyntaxType() != ISyntaxComponent::TYPE_FUNCTION)
+                return NULL;
+            const auto* pGroup = static_cast<const FunctionData*>(pSyntax);
+            if (!pGroup->HaveId() && !pGroup->IsHighOrder() && pGroup->IsParenthesesParamClass() && pGroup->GetParamNum() >= 2)
+                return pGroup;
+            return NULL;
+        }
+
+        class TupleStatement final : public StatementApi
+        {
+        public:
+            explicit TupleStatement(Interpreter& interpreter)
+                :StatementApi(interpreter), m_Values(interpreter.GetInnerValuePool().GetMemoryResource()) {
+            }
+
+            bool Prepare(const FunctionData& call)
+            {
+                const int count = call.GetParamNum();
+                if (count < 2)
+                    return false;
+                m_Values.reserve(count);
+                for (int i = 0; i < count; ++i) {
+                    auto* pParam = call.GetParam(i);
+                    if (NULL == pParam)
+                        return false;
+                    pParam->PrepareRuntimeObject(true);
+                    m_Values.push_back(pParam->GetRuntimeObject());
+                }
+                return true;
+            }
+
+            virtual ExecuteResultEnum Execute(Value* pRetValue)const override
+            {
+                if (!m_Interpreter->IsRunFlagEnable())
+                    return EXECUTE_RESULT_NORMAL;
+                Object* pTuple = m_Interpreter->AddNewObjectComponent();
+                AutoInterpreterValuePoolValueOperation op(m_Interpreter->GetInnerValuePool());
+                Value& value = op.Get();
+                for (int i = 0; i < static_cast<int>(m_Values.size()); ++i) {
+                    value = m_Values[i];
+                    if (value.IsStatementApi() && NULL != value.GetStatementApi()) {
+                        auto flow = value.GetStatementApi()->Execute(&value);
+                        if (EXECUTE_RESULT_NORMAL != flow || !m_Interpreter->IsRunFlagEnable())
+                            return flow;
+                    }
+                    ReplaceVariableWithValue(value);
+                    m_Interpreter->CallMember(*pTuple, Value(i), TRUE, FunctionData::PARAM_CLASS_OPERATOR, &value, 1, nullptr);
+                }
+                if (NULL != pRetValue)
+                    pRetValue->SetExpressionApi(pTuple);
+                return EXECUTE_RESULT_NORMAL;
+            }
+        private:
+            std::pmr::vector<Value> m_Values;
+        };
+
+        class TupleSetStatement final : public StatementApi
+        {
+        public:
+            explicit TupleSetStatement(Interpreter& interpreter)
+                :StatementApi(interpreter), m_Targets(interpreter.GetInnerValuePool().GetMemoryResource()) {
+            }
+
+            bool Prepare(const FunctionData& call)
+            {
+                const auto* pTargets = GetTupleGroup(call.GetParam(0));
+                if (call.GetParamNum() != 2 || NULL == pTargets)
+                    return false;
+                const int count = pTargets->GetParamNum();
+                m_Targets.reserve(count);
+                for (int i = 0; i < count; ++i) {
+                    auto* pTarget = pTargets->GetParam(i);
+                    if (NULL == pTarget || pTarget->GetSyntaxType() != ISyntaxComponent::TYPE_VALUE || pTarget->GetIdType() != Value::TYPE_IDENTIFIER)
+                        return false;
+                    pTarget->PrepareRuntimeObject(true);
+                    const auto& target = pTarget->GetRuntimeObject();
+                    if (!target.IsIndex() && !target.IsLocalIndex())
+                        return false;
+                    m_Targets.push_back(target);
+                }
+                auto* pSource = call.GetParam(1);
+                if (NULL == pSource)
+                    return false;
+                pSource->PrepareRuntimeObject(true);
+                m_Source = pSource->GetRuntimeObject();
+                return true;
+            }
+
+            virtual ExecuteResultEnum Execute(Value* pRetValue)const override
+            {
+                if (!m_Interpreter->IsRunFlagEnable())
+                    return EXECUTE_RESULT_NORMAL;
+                AutoInterpreterValuePoolValueOperation op(m_Interpreter->GetInnerValuePool());
+                Value& source = op.Get();
+                source = m_Source;
+                if (source.IsStatementApi() && NULL != source.GetStatementApi()) {
+                    auto flow = source.GetStatementApi()->Execute(&source);
+                    if (EXECUTE_RESULT_NORMAL != flow || !m_Interpreter->IsRunFlagEnable())
+                        return flow;
+                }
+                ReplaceVariableWithValue(source);
+                auto* pApi = source.IsExpressionApi() ? source.GetExpressionApi() : NULL;
+                if (NULL == pApi || pApi->GetTypeTag() != TYPE_TAG_OBJECT)
+                    throw std::runtime_error("tuple_set expects a tuple or array");
+                auto* pTuple = static_cast<ObjectBase*>(pApi);
+                if (pTuple->GetDynamicMemberNum() != static_cast<int>(m_Targets.size()))
+                    throw std::runtime_error("tuple_set target and value counts differ");
+                for (int i = 0; i < static_cast<int>(m_Targets.size()); ++i) {
+                    const auto* pMember = pTuple->GetDynamicMember(i);
+                    if (pMember->m_Name && pMember->m_Name[0])
+                        throw std::runtime_error("tuple_set expects a tuple or array");
+                }
+                for (int i = 0; i < static_cast<int>(m_Targets.size()); ++i)
+                    SetVariableValue(m_Targets[i], pTuple->GetDynamicMember(i)->m_Value);
+                if (NULL != pRetValue)
+                    *pRetValue = source;
+                return EXECUTE_RESULT_NORMAL;
+            }
+        private:
+            std::pmr::vector<Value> m_Targets;
+            Value m_Source;
+        };
+
+        template<class TupleApiT>
+        class TupleStatementFactory final : public StatementApiFactory
+        {
+        public:
+            virtual int IsMatch(const ISyntaxComponent& statement)const override
+            {
+                if (statement.GetSyntaxType() != ISyntaxComponent::TYPE_FUNCTION)
+                    return FALSE;
+                const auto& call = static_cast<const FunctionData&>(statement);
+                return !call.IsHighOrder() && call.IsParenthesesParamClass() ? TRUE : FALSE;
+            }
+
+            virtual StatementApi* PrepareRuntimeObject(ISyntaxComponent& statement)const override
+            {
+                auto& interpreter = statement.GetInterpreter();
+                auto* pApi = interpreter.AddNewStatementApiComponent<TupleApiT>();
+                if (!pApi->Prepare(static_cast<const FunctionData&>(statement))) {
+                    char error[MAX_ERROR_INFO_CAPACITY];
+                    tsnprintf(error, sizeof(error), "Invalid %s arguments, line %d!", statement.GetId(), statement.GetLine());
+                    interpreter.AddError(error);
+                    return NULL;
+                }
+                return pApi;
+            }
+        };
+
         class StructStatementFactory;
         class StructStatement : public StatementApi
         {
@@ -3690,6 +3842,8 @@ namespace FunctionScript
         RegisterInnerStatementApi("function", new FunctionStatementFactory());
         RegisterInnerStatementApi("literal_array", new LiteralArrayStatementFactory());
         RegisterInnerStatementApi("literal_object", new LiteralObjectStatementFactory());
+        RegisterInnerStatementApi("tuple", new TupleStatementFactory<TupleStatement>());
+        RegisterInnerStatementApi("tuple_set", new TupleStatementFactory<TupleSetStatement>());
 #ifdef _GAMECLIENT_
         RegisterInnerStatementApi("struct", new StructStatementFactory());
 #endif //_GAMECLIENT_
@@ -3813,14 +3967,13 @@ namespace FunctionScript
     {
         ExecuteResultEnum ret = EXECUTE_RESULT_NORMAL;
         if (0 != m_Object) {
-            AutoInterpreterValuePoolValuesOperation op(m_Interpreter->GetInnerValuePool());
-            Value* params = op.Get();
-            int paramNum = num + 2;
             if (1 == num && pParams[0].IsInvalid()) {
                 //_epsilon_Special handling of syntactic side effects
                 num = 0;
-                paramNum = 2;
             }
+            const int paramNum = num + 2;
+            AutoInterpreterValuePoolValuesOperation op(m_Interpreter->GetInnerValuePool(), paramNum);
+            Value* params = op.Get();
             params[0] = Value(MARK_ACCESSOR_CALL);
             params[1] = Value(m_MemberIndex);
             for (int ix = 0; ix < num; ++ix) {
@@ -3949,9 +4102,10 @@ namespace FunctionScript
                                 const MemberInfo& info = m_MemberInfos[index];
                                 if (info.m_Value.IsExpressionApi() && 0 != info.m_Value.GetExpressionApi()) {
                                     ExpressionApi& s_Exp = *(info.m_Value.GetExpressionApi());
-                                    Value params[MAX_FUNCTION_PARAM_NUM];
+                                    AutoInterpreterValuePoolValuesOperation op(m_Interpreter->GetInnerValuePool(), num - 1);
+                                    Value* params = op.Get();
                                     params[0] = Value(this);
-                                    for (int ix = 0; ix < num - 2 && ix < MAX_FUNCTION_PARAM_NUM - 1; ++ix) {
+                                    for (int ix = 0; ix < num - 2; ++ix) {
                                         params[1 + ix] = pParams[2 + ix];
                                     }
                                     s_Exp.Execute(paramClass, params, num - 1, pRetValue);
@@ -4684,7 +4838,16 @@ namespace FunctionScript
             return;
         if (m_RuntimeObjectPrepared)
             return;
-        if (!m_Name.HaveId()) {
+        if (InnerApi::GetTupleGroup(this)) {
+            m_Name.GetValue().SetIdentifier("tuple");
+        }
+        else if (IsOperatorParamClass() && GetParamNum() == 2 && strcmp(GetId(), "=") == 0 && InnerApi::GetTupleGroup(GetParam(0))) {
+            int line = GetLine();
+            m_Name.GetValue().SetIdentifier("tuple_set");
+            m_Name.GetValue().SetLine(line);
+            SetParenthesesParamClass();
+        }
+        else if (!m_Name.HaveId()) {
             //literal_array & literal_object
             if (HaveParam() && IsBracketParamClass()) {
                 m_Name.GetValue().SetIdentifier("literal_array");
@@ -5041,7 +5204,7 @@ namespace FunctionScript
         if (!m_Interpreter->IsRunFlagEnable()) {
             return EXECUTE_RESULT_NORMAL;
         }
-        AutoInterpreterValuePoolValuesOperation op(*m_pInnerValuePool);
+        AutoInterpreterValuePoolValuesOperation op(*m_pInnerValuePool, m_ParamNum);
         Value* params = op.Get();
         //There is a convention here that all parameters are calculated by the processing
         // function itself, and the original parameter information is passed, which
@@ -5105,7 +5268,7 @@ namespace FunctionScript
                 // ourselves and have the responsibility for parameter evaluation)
                 ReplaceVariableWithValue(params, m_ParamNum);
                 //Comma expression returns the value of the last argument
-                if (0 != pRetValue)
+                if (0 != pRetValue && m_ParamNum > 0)
                     *pRetValue = params[m_ParamNum - 1];
             }
             else {
@@ -5124,7 +5287,7 @@ namespace FunctionScript
                     // API ourselves and have the responsibility for parameter evaluation)
                     ReplaceVariableWithValue(params, m_ParamNum);
                     //Comma expression returns the value of the last argument
-                    if (0 != pRetValue)
+                    if (0 != pRetValue && m_ParamNum > 0)
                         *pRetValue = params[m_ParamNum - 1];
                 }
             }
@@ -5779,9 +5942,9 @@ namespace FunctionScript
 
     void Interpreter::Reset()
     {
+        m_InterpreterValuePool.RequireIdle();
         Release();
         Init();
-        m_InterpreterValuePool.Reset();
     }
 
     void Interpreter::Init()

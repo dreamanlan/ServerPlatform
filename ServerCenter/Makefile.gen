@@ -5,4 +5,4 @@ ServerCenter_SOURCES = ../Common/base64.cpp ../Common/Chain.cpp ../Common/Config
 ServerCenter_LDADD = 
 ServerCenter_DEFINES = 
 ServerCenter_CXXFLAGS = $(ServerCenter_DEFINES) $(ServerCenter_INCLUDES)
-ServerCenter_CFLAGS = $(ServerCenter_DEFINES) $(ServerCenter_INCLUDES)
+ServerCenter_CFLAGS = $(filter-out -std=c++17,$(ServerCenter_DEFINES)) $(ServerCenter_INCLUDES)

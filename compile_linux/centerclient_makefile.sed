@@ -7,7 +7,7 @@ include_Headers=CenterClient.h
 libCenterClientLibrary_la_LIBADD = $(ALLLIBS) /home/lanxiang/libevent/lib/libevent_core.a /home/lanxiang/libevent/lib/libevent_pthreads.a /usr/lib64/libcurses.a -lrt
 
 /^libCenterClientLibrary_la_DEFINES/ c\
-libCenterClientLibrary_la_DEFINES = -D_DEBUG -D__LINUX__ -w -std=c++0x
+libCenterClientLibrary_la_DEFINES = -D_DEBUG -D__LINUX__ -w -std=c++17
 
 /^libCenterClientLibrary_la_INCLUDES/ s/WIN32-Code\/nmake/include/g
 

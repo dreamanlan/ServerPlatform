@@ -4,7 +4,7 @@
 AdminTool_LDADD = $(ALLLIBS) /usr/local/lib/libevent_core.a /usr/local/lib/libevent_pthreads.a -liconv
 
 /^AdminTool_DEFINES/ c\
-AdminTool_DEFINES = -D_DEBUG -D_CONSOLE -D__LINUX__ -w
+AdminTool_DEFINES = -D_DEBUG -D_CONSOLE -D__LINUX__ -w -std=c++17
 
 /^AdminTool_INCLUDES/ s/WIN32-Code\/nmake/include/g
 
