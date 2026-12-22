@@ -3504,12 +3504,12 @@ namespace FunctionScript
             }
         };
 
-        static const FunctionData* GetTupleGroup(const ISyntaxComponent* pSyntax)
+        static const FunctionData* GetTupleGroup(const ISyntaxComponent* pSyntax, int minCount)
         {
             if (NULL == pSyntax || pSyntax->GetSyntaxType() != ISyntaxComponent::TYPE_FUNCTION)
                 return NULL;
             const auto* pGroup = static_cast<const FunctionData*>(pSyntax);
-            if (!pGroup->HaveId() && !pGroup->IsHighOrder() && pGroup->IsParenthesesParamClass() && pGroup->GetParamNum() >= 2)
+            if (!pGroup->HaveId() && !pGroup->IsHighOrder() && pGroup->IsParenthesesParamClass() && pGroup->GetParamNum() >= minCount)
                 return pGroup;
             return NULL;
         }
@@ -3571,7 +3571,7 @@ namespace FunctionScript
 
             bool Prepare(const FunctionData& call)
             {
-                const auto* pTargets = GetTupleGroup(call.GetParam(0));
+                const auto* pTargets = GetTupleGroup(call.GetParam(0), 1);
                 if (call.GetParamNum() != 2 || NULL == pTargets)
                     return false;
                 const int count = pTargets->GetParamNum();
@@ -3607,6 +3607,12 @@ namespace FunctionScript
                         return flow;
                 }
                 ReplaceVariableWithValue(source);
+                if (m_Targets.size() == 1) {
+                    SetVariableValue(m_Targets.front(), source);
+                    if (NULL != pRetValue)
+                        *pRetValue = source;
+                    return EXECUTE_RESULT_NORMAL;
+                }
                 auto* pApi = source.IsExpressionApi() ? source.GetExpressionApi() : NULL;
                 if (NULL == pApi || pApi->GetTypeTag() != TYPE_TAG_OBJECT)
                     throw std::runtime_error("tuple_set expects a tuple or array");
@@ -4838,10 +4844,10 @@ namespace FunctionScript
             return;
         if (m_RuntimeObjectPrepared)
             return;
-        if (InnerApi::GetTupleGroup(this)) {
+        if (InnerApi::GetTupleGroup(this, 2)) {
             m_Name.GetValue().SetIdentifier("tuple");
         }
-        else if (IsOperatorParamClass() && GetParamNum() == 2 && strcmp(GetId(), "=") == 0 && InnerApi::GetTupleGroup(GetParam(0))) {
+        else if (IsOperatorParamClass() && GetParamNum() == 2 && strcmp(GetId(), "=") == 0 && InnerApi::GetTupleGroup(GetParam(0), 1)) {
             int line = GetLine();
             m_Name.GetValue().SetIdentifier("tuple_set");
             m_Name.GetValue().SetLine(line);
